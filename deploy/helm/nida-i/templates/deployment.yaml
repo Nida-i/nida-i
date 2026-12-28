@@ -28,6 +28,22 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.postgresql.enabled }}
+      initContainers:
+        # Attend que la base réponde, au lieu de faire redémarrer l'appli en boucle
+        - name: wait-for-database
+          image: {{ include "nida-i.postgresql.image" . | quote }}
+          imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
+          command: ["sh", "-c", "until pg_isready -h {{ include "nida-i.postgresql.fullname" . }} -p 5432; do echo 'base pas encore prête'; sleep 3; done"]
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           image: {{ include "nida-i.image" . | quote }}
@@ -38,9 +54,13 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
-          {{- with .Values.env }}
+          {{- if or .Values.env .Values.postgresql.enabled }}
           env:
-            {{- range $key, $value := . }}
+            {{- if and .Values.postgresql.enabled (not (hasKey .Values.env "DB_URL")) }}
+            - name: DB_URL
+              value: {{ printf "jdbc:postgresql://%s:5432/%s" (include "nida-i.postgresql.fullname" .) .Values.postgresql.database | quote }}
+            {{- end }}
+            {{- range $key, $value := .Values.env }}
             - name: {{ $key }}
               value: {{ $value | toString | quote }}
             {{- end }}

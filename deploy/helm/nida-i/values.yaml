@@ -79,3 +79,32 @@ podAnnotations: {}
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# Base PostgreSQL propre à l'environnement, déployée dans la même release que l'appli.
+# Identifiants : secretEnv.DB_USERNAME et secretEnv.DB_PASSWORD (obligatoires si activée).
+# DB_URL est alors calculée automatiquement (sauf si env.DB_URL est fourni).
+postgresql:
+  enabled: false
+  image:
+    repository: postgres
+    tag: "18-alpine"
+    pullPolicy: IfNotPresent
+  database: nida_i
+  persistence:
+    # Vide = classe de stockage par défaut du cluster (local-path sur k3s)
+    storageClass: ""
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  # Utilisateur postgres de l'image alpine (UID/GID 70)
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 70
+    runAsGroup: 70
+    fsGroup: 70
+    seccompProfile:
+      type: RuntimeDefault

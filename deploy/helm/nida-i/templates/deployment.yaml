@@ -30,11 +30,12 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- if .Values.postgresql.enabled }}
       initContainers:
-        # Attend que la base réponde, au lieu de faire redémarrer l'appli en boucle
+        # Attend que la base réponde, au lieu de faire redémarrer l'appli en boucle.
+        # -U obligatoire : l'UID de l'appli n'existe pas dans l'image postgres (sinon « no attempt »)
         - name: wait-for-database
           image: {{ include "nida-i.postgresql.image" . | quote }}
           imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
-          command: ["sh", "-c", "until pg_isready -h {{ include "nida-i.postgresql.fullname" . }} -p 5432; do echo 'base pas encore prête'; sleep 3; done"]
+          command: ["sh", "-c", "until pg_isready -h {{ include "nida-i.postgresql.fullname" . }} -p 5432 -U postgres; do echo 'base pas encore prête'; sleep 3; done"]
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
           resources:

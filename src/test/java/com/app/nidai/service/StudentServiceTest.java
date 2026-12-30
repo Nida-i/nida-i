@@ -18,10 +18,16 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.app.nidai.dto.AttendanceRequest;
 import com.app.nidai.dto.VerseDto;
+import com.app.nidai.entity.AttendanceStatus;
 import com.app.nidai.entity.Chapter;
+import com.app.nidai.entity.CourseSession;
 import com.app.nidai.entity.Student;
 import com.app.nidai.entity.Verse;
+import com.app.nidai.exception.BusinessRuleException;
+import com.app.nidai.exception.ConflictException;
+import com.app.nidai.exception.NotFoundException;
 import com.app.nidai.repository.AttendanceRepository;
 import com.app.nidai.repository.CourseSessionRepository;
 import com.app.nidai.repository.StudentRepository;
@@ -50,12 +56,13 @@ public class StudentServiceTest {
         when(studentRepository.findByShortId("INCONNU")).thenReturn(Optional.empty());
 
         // Act & Assert : On vérifie que l'appel lève bien la bonne exception
-        IllegalArgumentException exception = assertThrows(
-            IllegalArgumentException.class,
+        NotFoundException exception = assertThrows(
+            NotFoundException.class,
             () -> studentService.getValidatedVerses("INCONNU")
         );
 
-        assertEquals("Etudiant introuvable : INCONNU", exception.getMessage());
+        assertEquals("Élève introuvable : INCONNU", exception.getMessage());
+        assertEquals("STUDENT_NOT_FOUND", exception.getCode());
 
         // On vérifie que le VerseRepository n'a jamais été sollicité
         verify(verseRepository, never()).findByLearningIndexLessThanEqualOrderByLearningIndexAsc(anyInt());
@@ -92,5 +99,48 @@ public class StudentServiceTest {
         assertEquals(60, result.get(0).chapterNumber());
         assertEquals(1, result.get(0).verseNumber());
         assertFalse(result.get(0).isEndOfChapter());
+    }
+
+    @Test
+    void validateNextVerse_ShouldThrowBusinessRule_WhenCollectionIsCompleted() {
+        when(studentRepository.findByShortId("MEMO-TEST")).thenReturn(Optional.of(new Student()));
+        when(verseRepository.findByLearningIndex(1)).thenReturn(Optional.empty());
+
+        BusinessRuleException exception = assertThrows(
+            BusinessRuleException.class,
+            () -> studentService.validateNextVerse("MEMO-TEST")
+        );
+
+        assertEquals("COLLECTION_COMPLETED", exception.getCode());
+    }
+
+    @Test
+    void addAttendance_ShouldNameTheSession_WhenSessionNotFound() {
+        AttendanceRequest request = new AttendanceRequest(99L, AttendanceStatus.PRESENT);
+        when(studentRepository.findByShortId("MEMO-TEST")).thenReturn(Optional.of(new Student()));
+        when(courseSessionRepository.findById(99L)).thenReturn(Optional.empty());
+
+        NotFoundException exception = assertThrows(
+            NotFoundException.class,
+            () -> studentService.addAttendance("MEMO-TEST", request)
+        );
+
+        assertEquals("SESSION_NOT_FOUND", exception.getCode());
+        assertEquals("Séance introuvable : 99", exception.getMessage());
+    }
+
+    @Test
+    void addAttendance_ShouldThrowConflict_WhenAlreadyRecorded() {
+        AttendanceRequest request = new AttendanceRequest(1L, AttendanceStatus.PRESENT);
+        when(studentRepository.findByShortId("MEMO-TEST")).thenReturn(Optional.of(new Student()));
+        when(courseSessionRepository.findById(1L)).thenReturn(Optional.of(new CourseSession()));
+        when(attendanceRepository.existsByStudentShortIdAndCourseSessionId("MEMO-TEST", 1L)).thenReturn(true);
+
+        ConflictException exception = assertThrows(
+            ConflictException.class,
+            () -> studentService.addAttendance("MEMO-TEST", request)
+        );
+
+        assertEquals("ATTENDANCE_ALREADY_RECORDED", exception.getCode());
     }
 }

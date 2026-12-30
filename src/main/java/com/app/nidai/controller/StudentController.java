@@ -2,9 +2,12 @@ package com.app.nidai.controller;
 
 import java.util.List;
 
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -12,14 +15,18 @@ import com.app.nidai.dto.AttendanceDto;
 import com.app.nidai.dto.AttendanceRequest;
 import com.app.nidai.dto.VerseDto;
 import com.app.nidai.service.StudentService;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.validation.Valid;
 
-
-@RestController 
+/** Les erreurs sont traduites par {@link ApiExceptionHandler}. */
+@RestController
 @RequestMapping(value = "api/students/{shortId}", produces = "application/json")
 public class StudentController {
+
+    private static final String PROBLEM_JSON = "application/problem+json";
 
     private final StudentService studentService;
 
@@ -27,64 +34,44 @@ public class StudentController {
     public StudentController(StudentService studentService) {
         this.studentService = studentService;
     }
-    
+
     @GetMapping("/acquis")
-    public ResponseEntity<List<VerseDto>> getValidatedVerses(@PathVariable  String shortId) {
-        try{
-            // On délègue le travail au Service
-            List<VerseDto> verses = studentService.getValidatedVerses(shortId);
-
-            // On retourne un statut HTTP 200 (OK) avec la liste en corps de réponse
-            return ResponseEntity.ok(verses);
-
-        } catch (IllegalArgumentException e) {
-            // Si le Service lève une exception (étudiant introuvable), on retourne un statut HTTP 404
-            return ResponseEntity.notFound().build();
-        }
-        
+    @ApiResponse(responseCode = "200", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "Élève introuvable",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<List<VerseDto>> getValidatedVerses(@PathVariable String shortId) {
+        return ResponseEntity.ok(studentService.getValidatedVerses(shortId));
     }
 
     @GetMapping("/attendances")
+    @ApiResponse(responseCode = "200", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "Élève introuvable",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<List<AttendanceDto>> getStudentAttendances(@PathVariable String shortId) {
-        try {
-            List<AttendanceDto> attendances = studentService.getStudentAttendances(shortId);
-            return ResponseEntity.ok(attendances);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(studentService.getStudentAttendances(shortId));
     }
 
     @PostMapping("/validate-next")
+    @ApiResponse(responseCode = "200", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Le recueil est terminé",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "Élève introuvable",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<VerseDto> validateNextVerse(@PathVariable String shortId) {
-        try {
-            VerseDto validatedVerse = studentService.validateNextVerse(shortId);
-            return ResponseEntity.ok(validatedVerse);
-        } catch(IllegalArgumentException e) {
-            // L'étudiant n'existe pas
-            return ResponseEntity.notFound().build();
-        } catch(IllegalStateException e) {
-            // L'étudiant a déjà fini le livre (le vers suivant n'existe pas)
-            // On renvoie un code 400 Bad Request
-            return ResponseEntity.badRequest().build();
-        }
+        return ResponseEntity.ok(studentService.validateNextVerse(shortId));
     }
 
     @PostMapping("/attendances")
+    @ApiResponse(responseCode = "200", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Requête invalide",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "Élève ou séance introuvable",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "Présence déjà enregistrée pour cette séance",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<AttendanceDto> addAttendance(
-        @PathVariable String shortId,
-        @RequestBody AttendanceRequest request) {
-        try{
-            AttendanceDto saveAttendance = studentService.addAttendance(shortId, request);
-            // On renvoie HTTP 200 avec le DTO du pointage nouvellement créé
-            return ResponseEntity.ok(saveAttendance);
-        } catch(IllegalArgumentException e) {
-            // Si l'étudiant OU la séance n'existe pas
-            return ResponseEntity.notFound().build();
-        } catch(IllegalStateException e) {
-            return ResponseEntity.status(409).build(); // 409 Conflict (Doublon)
-        }
+            @PathVariable String shortId,
+            @Valid @RequestBody AttendanceRequest request) {
+        return ResponseEntity.ok(studentService.addAttendance(shortId, request));
     }
-    
-    
-
 }

@@ -1,2 +1,5 @@
-/mvnw text eol=lf
+# LF everywhere, in the repository and in working copies, whatever the platform
+* text=auto eol=lf
+
+# Windows scripts need CRLF
 *.cmd text eol=crlf

@@ -1,0 +1,6 @@
+# Cas de test de la CI : exposition HTTP et secret applicatif
+ingress:
+  enabled: true
+  host: ci.example.org
+secretEnv:
+  DB_PASSWORD: ci

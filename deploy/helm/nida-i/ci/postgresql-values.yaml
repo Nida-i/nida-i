@@ -1,0 +1,6 @@
+# Cas de test de la CI : base PostgreSQL embarquée
+postgresql:
+  enabled: true
+secretEnv:
+  DB_USERNAME: ci
+  DB_PASSWORD: ci

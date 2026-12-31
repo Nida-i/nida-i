@@ -10,7 +10,7 @@ on:
 
 jobs:
   ci:
-    uses: Nida-i/ci-workflows/.github/workflows/component-ci.yml@feature/1-component-workflows
+    uses: Nida-i/ci-workflows/.github/workflows/component-ci.yml@main
     permissions:
       contents: write   # publication sur la branche gh-pages
     secrets:

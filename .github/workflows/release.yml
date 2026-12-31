@@ -7,7 +7,7 @@ on:
 
 jobs:
   release:
-    uses: Nida-i/ci-workflows/.github/workflows/component-release.yml@feature/1-component-workflows
+    uses: Nida-i/ci-workflows/.github/workflows/component-release.yml@main
     permissions:
       contents: write        # création du tag et de la GitHub Release
       packages: write        # publication de l'image et du chart sur ghcr.io

@@ -10,7 +10,7 @@ on:
 
 jobs:
   snapshot:
-    uses: Nida-i/ci-workflows/.github/workflows/component-snapshot.yml@feature/1-component-workflows
+    uses: Nida-i/ci-workflows/.github/workflows/component-snapshot.yml@main
     permissions:
       contents: read
       packages: write

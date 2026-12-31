@@ -1,8 +1,5 @@
 name: CI Pipeline
 
-permissions:
-  contents: write
-
 # Déclenche le pipeline sur les PR vers main ou vers une branche de version,
 # et à chaque push sur main (publication de la doc OpenAPI)
 on:
@@ -12,79 +9,9 @@ on:
     branches: [main, 'release-candidate/**']
 
 jobs:
-  build-and-test:
-    runs-on: ubuntu-latest # Le serveur virtuel GitHub
-
-    steps:
-    # 1. On récupère le code source
-    - name: Checkout repository
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-
-    # 2. On installe Java 21 sur le serveur
-    - name: Set up JDK 21
-      uses: actions/setup-java@v5
-      with:
-        java-version: '21'
-        distribution: 'temurin'
-        cache: maven # Active le cache pour télécharger les dépendances plus vite aux prochains lancements
-
-    # 3. On lance les tests Maven et on produit le jar
-    # Testcontainers démarre lui-même un PostgreSQL éphémère via le Docker du runner
-    - name: Build and Test
-      run: mvn clean verify -B
-
-    # 3 bis. On vérifie que l'image Docker se construit (sans la publier : c'est le rôle du workflow Release)
-    - name: Build Docker image (no push)
-      run: docker build -t nida-i:ci .
-
-    # 3 ter. On vérifie le chart Helm : lint, puis validation des manifestes contre le schéma Kubernetes
-    - name: Lint Helm chart
-      run: |
-        helm lint deploy/helm/nida-i
-        helm template ci deploy/helm/nida-i \
-          --set ingress.enabled=true --set ingress.host=ci.example.org \
-          --set secretEnv.DB_PASSWORD=ci \
-          | docker run -i --rm ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary -
-        # Avec la base PostgreSQL embarquée
-        helm template ci deploy/helm/nida-i \
-          --set postgresql.enabled=true \
-          --set secretEnv.DB_USERNAME=ci --set secretEnv.DB_PASSWORD=ci \
-          | docker run -i --rm ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary -
-        # Sans identifiants, le rendu doit échouer
-        ! helm template ci deploy/helm/nida-i --set postgresql.enabled=true >/dev/null 2>&1
-
-    # 4. On lance uniquement l'analyse SonarCloud AVEC le token
-    - name: SonarCloud Scan
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      run: mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -B
-
-    # 5. Démarrage éphémère de l'API (avec son PostgreSQL Testcontainers) pour extraire la spécification OpenAPI
-    - name: Extract OpenAPI JSON
-      run: |
-        mvn spring-boot:test-run -B > app.log 2>&1 &
-        for i in $(seq 1 60); do
-          curl -sf http://localhost:8080/v3/api-docs -o openapi.json && break
-          sleep 3
-        done
-        kill %1 || true
-        test -s openapi.json || { cat app.log; exit 1; }
-
-    # 6. Génération du site statique Swagger UI
-    - name: Generate Swagger UI
-      uses: Legion2/swagger-ui-action@eff65dc3f193f0a749872be82f74baa35be0797d #v1
-      with:
-        output: swagger-ui
-        spec-file: openapi.json
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    
-    # 7. Déploiement sur GitHub Pages
-    - name: Deploy to GitHub Pages
-      uses: peaceiris/actions-gh-pages@373f7f263a76c20808c831209c920827a82a2847 #v3
-      with:
-        github_token: ${{secrets.GITHUB_TOKEN}}
-        publish_dir: ./swagger-ui
+  ci:
+    uses: Nida-i/ci-workflows/.github/workflows/component-ci.yml@main
+    permissions:
+      contents: write   # publication sur la branche gh-pages
+    secrets:
+      sonar_token: ${{ secrets.SONAR_TOKEN }}

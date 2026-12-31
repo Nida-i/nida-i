@@ -34,3 +34,5 @@ build/
 
 # Fichiers de configuration locale (secrets)
 local.properties
+# Library Helm téléchargée (version fixée par Chart.lock)
+deploy/helm/*/charts/

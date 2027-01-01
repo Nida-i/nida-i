@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -22,6 +23,9 @@ import com.app.nidai.dto.AttendanceDto;
 import com.app.nidai.dto.AttendanceRequest;
 import com.app.nidai.dto.VerseDto;
 import com.app.nidai.entity.AttendanceStatus;
+import com.app.nidai.exception.BusinessRuleException;
+import com.app.nidai.exception.ConflictException;
+import com.app.nidai.exception.NotFoundException;
 import com.app.nidai.service.StudentService;
 
 import tools.jackson.databind.ObjectMapper;
@@ -44,8 +48,8 @@ public class StudentControllerTest {
     void getValidatedVerses_ShouldReturn200AndJsonArray_WhenStudentExists() throws Exception {
         // Arrange : On prépare un faux retour pour notre service
         List<VerseDto> mockVerses = List.of(
-            new VerseDto(60, 1, false),
-            new VerseDto(60, 2, true)
+            new VerseDto(60, 59, 6, false),
+            new VerseDto(60, 59, 7, true)
         );
         when(studentService.getValidatedVerses("MEMO-TEST")).thenReturn(mockVerses);
 
@@ -55,31 +59,35 @@ public class StudentControllerTest {
                 .andExpect(status().isOk()) // Vérifie le HTTP 200
                 .andExpect(jsonPath("$.size()").value(2)) // Vérifie qu'il y a 2 éléments dans le tableau JSON
                 .andExpect(jsonPath("$[0].chapterNumber").value(60))
-                .andExpect(jsonPath("$[0].verseNumber").value(1));
+                .andExpect(jsonPath("$[0].poemNumber").value(59))
+                .andExpect(jsonPath("$[0].verseNumber").value(6));
     }
 
     @Test
     void getValidatedVerses_ShouldReturn404_WhenStudentNotFound() throws Exception {
         // Arrange : Le service simule la levée d'une exception si l'ID est inconnu
         when(studentService.getValidatedVerses("INCONNU"))
-                .thenThrow(new IllegalArgumentException("Étudiant introuvable"));
+                .thenThrow(new NotFoundException("STUDENT_NOT_FOUND", "Élève introuvable : INCONNU"));
 
         // Act & Assert : On s'attend à ce que le contrôleur intercepte l'erreur et renvoie un 404
         mockMvc.perform(get("/api/students/INCONNU/acquis"))
-                .andExpect(status().isNotFound()); // Vérifie le HTTP 404
+                .andExpect(status().isNotFound()) // Vérifie le HTTP 404
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("STUDENT_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").value("Élève introuvable : INCONNU"));
     }
 
     @Test 
     void validateNextVerse_ShouldReturn200_WhenValid() throws Exception {
         // Arrange
-        VerseDto mockVerse = new VerseDto(59, 6, false);
+        VerseDto mockVerse = new VerseDto(59, 59, 1, false);
         when(studentService.validateNextVerse("MEMO-TEST")).thenReturn(mockVerse);
 
         // Act & Assert
         mockMvc.perform(post("/api/students/MEMO-TEST/validate-next"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.chapterNumber").value(59))
-                .andExpect(jsonPath("$.verseNumber").value(6));
+                .andExpect(jsonPath("$.verseNumber").value(1));
     }
 
     @Test 
@@ -105,13 +113,56 @@ public class StudentControllerTest {
         // Arrange
         AttendanceRequest request = new AttendanceRequest(1L, AttendanceStatus.ABSENT);
         when(studentService.addAttendance(eq("MEMO-TEST"), any(AttendanceRequest.class)))
-            .thenThrow(new IllegalStateException("Un pointage existe deja pour cet étudiant a cette seance."));
+            .thenThrow(new ConflictException("ATTENDANCE_ALREADY_RECORDED", "Présence déjà enregistrée"));
 
         // Act & Assert : On s'attend à recevoir le code HTTP 409 Conflict
         mockMvc.perform(post("/api/students/MEMO-TEST/attendances")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ATTENDANCE_ALREADY_RECORDED"));
     }
 
+    @Test
+    void validateNextVerse_ShouldReturn400_WhenCollectionIsCompleted() throws Exception {
+        when(studentService.validateNextVerse("MEMO-TEST"))
+                .thenThrow(new BusinessRuleException("COLLECTION_COMPLETED", "Le recueil est terminé"));
+
+        mockMvc.perform(post("/api/students/MEMO-TEST/validate-next"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COLLECTION_COMPLETED"));
+    }
+
+    @Test
+    void addAttendance_ShouldListInvalidFields_WhenBodyIsIncomplete() throws Exception {
+        mockMvc.perform(post("/api/students/MEMO-TEST/attendances")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.size()").value(2))
+                .andExpect(jsonPath("$.errors[0].field").value("courseSessionId"))
+                .andExpect(jsonPath("$.errors[1].field").value("status"));
+    }
+
+    @Test
+    void addAttendance_ShouldReturn400_WhenStatusIsUnknown() throws Exception {
+        mockMvc.perform(post("/api/students/MEMO-TEST/attendances")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"courseSessionId\": 1, \"status\": \"LATE\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    void anyRoute_ShouldHideDetails_WhenErrorIsUnexpected() throws Exception {
+        when(studentService.getStudentAttendances("MEMO-TEST"))
+                .thenThrow(new IllegalStateException("détail interne"));
+
+        mockMvc.perform(get("/api/students/MEMO-TEST/attendances"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.detail").value("Une erreur imprévue est survenue."));
+    }
 }

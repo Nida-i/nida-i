@@ -1,0 +1,6 @@
+dependencies:
+- name: library--chart
+  repository: oci://ghcr.io/nida-i/charts
+  version: 0.1.0
+digest: sha256:cdf9b9a672726628a4f141f561542a373fca034143b47221bf69c69bbbe84a1c
+generated: "2026-12-31T10:09:09.639942866Z"

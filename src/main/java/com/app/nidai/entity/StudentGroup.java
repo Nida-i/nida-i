@@ -22,7 +22,7 @@ public class StudentGroup {
     @Column(nullable = false)
     private String name;
 
-    @Column(name = "taget_palier", nullable = false)
+    @Column(name = "target_palier", nullable = false)
     private Integer targetPalier;
 
 }

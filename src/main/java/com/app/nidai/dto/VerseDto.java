@@ -11,7 +11,7 @@ public record VerseDto(
 
     public static VerseDto from(Verse verse) {
         return new VerseDto(
-                verse.halfChapter().chapter(),
+                verse.chapterPart().chapter(),
                 verse.reference().poem(),
                 verse.reference().verse(),
                 verse.lastOfChapter());

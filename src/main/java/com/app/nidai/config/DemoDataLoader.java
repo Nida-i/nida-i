@@ -14,14 +14,14 @@ import com.app.nidai.entity.AttendanceStatus;
 import com.app.nidai.entity.CourseSession;
 import com.app.nidai.entity.Student;
 import com.app.nidai.entity.StudentGroup;
-import com.app.nidai.referentiel.PoemCollection;
 import com.app.nidai.repository.AttendanceRepository;
 import com.app.nidai.repository.CourseSessionRepository;
 import com.app.nidai.repository.StudentGroupRepository;
 import com.app.nidai.repository.StudentRepository;
+import com.app.nidai.service.EditionCatalog;
 
 /**
- * Charge un groupe, un élève et des séances fictifs.
+ * Charge un groupe, des séances et un élève fictifs par édition du recueil : MEMO-TEST, puis MEMO-TEST2, etc.
  * Désactivé par défaut : à activer seulement en développement (app.demo-data.enabled=true).
  */
 @Component
@@ -33,18 +33,18 @@ public class DemoDataLoader implements CommandLineRunner {
 
     private final StudentGroupRepository studentGroupRepository;
     private final StudentRepository studentRepository;
-    private final PoemCollection collection;
+    private final EditionCatalog catalog;
     private final CourseSessionRepository courseSessionRepository;
     private final AttendanceRepository attendanceRepository;
 
     public DemoDataLoader(StudentGroupRepository studentGroupRepository,
                           StudentRepository studentRepository,
-                          PoemCollection collection,
+                          EditionCatalog catalog,
                           CourseSessionRepository courseSessionRepository,
                           AttendanceRepository attendanceRepository) {
         this.studentGroupRepository = studentGroupRepository;
         this.studentRepository = studentRepository;
-        this.collection = collection;
+        this.catalog = catalog;
         this.courseSessionRepository = courseSessionRepository;
         this.attendanceRepository = attendanceRepository;
     }
@@ -61,27 +61,38 @@ public class DemoDataLoader implements CommandLineRunner {
         group.setTargetPalier(2);
         studentGroupRepository.save(group);
 
-        Student student = new Student();
-        student.setShortId("MEMO-TEST");
-        student.setGroup(group);
-        student.setCurrentPalier(0);
-        // Avec le recueil fictif : 5e vers du chapitre 59
-        collection.learningOrder().stream()
-                .limit(DEMO_VALIDATED_VERSES)
-                .reduce((previous, verse) -> verse)
-                .ifPresent(verse -> student.setLastValidated(verse.reference()));
-        studentRepository.save(student);
-
         CourseSession firstSession = saveSession("Séance d'intégration - Groupe Pionniers");
         saveSession("Séance 02 - Groupe Pionniers");
 
+        int number = 1;
+        for (String edition : catalog.names()) {
+            Student student = saveStudent(number == 1 ? "MEMO-TEST" : "MEMO-TEST" + number, edition, group);
+            saveAttendance(student, firstSession);
+            LOGGER.info("Données de démo chargées : élève {}, édition {}", student.getShortId(), edition);
+            number++;
+        }
+    }
+
+    private Student saveStudent(String shortId, String edition, StudentGroup group) {
+        Student student = new Student();
+        student.setShortId(shortId);
+        student.setEdition(edition);
+        student.setGroup(group);
+        student.setCurrentPalier(0);
+        // Avec le recueil fictif : 5e vers du chapitre 59
+        catalog.get(edition).learningOrder().stream()
+                .limit(DEMO_VALIDATED_VERSES)
+                .reduce((previous, verse) -> verse)
+                .ifPresent(verse -> student.setLastValidated(verse.reference()));
+        return studentRepository.save(student);
+    }
+
+    private void saveAttendance(Student student, CourseSession session) {
         Attendance attendance = new Attendance();
         attendance.setStudent(student);
-        attendance.setCourseSession(firstSession);
+        attendance.setCourseSession(session);
         attendance.setStatus(AttendanceStatus.PRESENT);
         attendanceRepository.save(attendance);
-
-        LOGGER.info("Données de démo chargées : élève {}", student.getShortId());
     }
 
     private CourseSession saveSession(String title) {

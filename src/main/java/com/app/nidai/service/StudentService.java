@@ -26,13 +26,13 @@ import com.app.nidai.repository.StudentRepository;
 public class StudentService {
 
     private final StudentRepository studentRepository;
-    private final PoemCollection collection;
+    private final EditionCatalog catalog;
     private final AttendanceRepository attendanceRepository;
     private final CourseSessionRepository courseSessionRepository;
 
-    public StudentService(StudentRepository studentRepository, PoemCollection collection, AttendanceRepository attendanceRepository, CourseSessionRepository courseSessionRepository) {
+    public StudentService(StudentRepository studentRepository, EditionCatalog catalog, AttendanceRepository attendanceRepository, CourseSessionRepository courseSessionRepository) {
         this.studentRepository = studentRepository;
-        this.collection = collection;
+        this.catalog = catalog;
         this.attendanceRepository = attendanceRepository;
         this.courseSessionRepository = courseSessionRepository;
     }
@@ -42,9 +42,11 @@ public class StudentService {
         // 1. Utilisation de l'Optional : Si l'étudiant n'existe pas, on lève une exception proprement.
         Student student = findStudent(shortId);
         
+        PoemCollection collection = catalog.get(student.getEdition());
+
         // 2. Sans curseur, l'étudiant vient de commencer : aucun acquis
         int validatedCount = student.getLastValidated()
-                .map(reference -> locate(reference).learningIndex())
+                .map(reference -> locate(collection, reference).learningIndex())
                 .orElse(0);
 
         // 3. Les acquis sont tous les vers du parcours jusqu'au curseur
@@ -74,9 +76,11 @@ public class StudentService {
         // 1. Récupération de l'étudiant
         Student student = findStudent(shortId);
 
+        PoemCollection collection = catalog.get(student.getEdition());
+
         // 2. Prochain vers du parcours ; le premier si l'étudiant n'a rien validé
         Verse nextVerse = student.getLastValidated()
-            .map(reference -> collection.next(locate(reference).reference()))
+            .map(reference -> collection.next(locate(collection, reference).reference()))
             .orElseGet(() -> Optional.of(collection.first()))
             .orElseThrow(() -> new BusinessRuleException("COLLECTION_COMPLETED", "Le recueil est terminé : aucun vers à valider."));
 
@@ -128,7 +132,7 @@ public class StudentService {
     }
 
     /** Une référence absente du recueil signale un fichier qui ne correspond pas à la base. */
-    private Verse locate(VerseReference reference) {
+    private static Verse locate(PoemCollection collection, VerseReference reference) {
         return collection.find(reference)
             .orElseThrow(() -> new IllegalStateException("Vers absent du recueil chargé : " + reference));
     }

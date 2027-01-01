@@ -36,7 +36,11 @@ public class Student {
     @JoinColumn(name = "group_id")
     private StudentGroup group;
 
-    // Référence du dernier vers validé dans le recueil (library--referentiel) : les deux champs vont ensemble
+    // Édition du recueil suivie par l'élève (voir EditionCatalog)
+    @Column(name = "edition", nullable = false, length = 30)
+    private String edition;
+
+    // Référence du dernier vers validé dans cette édition (library--referentiel) : les deux champs vont ensemble
     @Getter(AccessLevel.NONE) @Setter(AccessLevel.NONE)
     @Column(name = "last_validated_poem")
     private Integer lastValidatedPoem;

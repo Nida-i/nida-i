@@ -50,7 +50,7 @@ class FlywayMigrationTest {
     void migrate_ShouldApplyEveryMigration_WhenDatabaseIsEmpty() {
         flyway().load().migrate();
 
-        assertThat(appliedVersions()).containsExactly("1", "2", "3");
+        assertThat(appliedVersions()).containsExactly("1", "2", "3", "4");
         assertThat(groupColumns()).contains("target_palier").doesNotContain("taget_palier");
     }
 
@@ -60,7 +60,7 @@ class FlywayMigrationTest {
 
         flyway().baselineOnMigrate(true).load().migrate();
 
-        assertThat(appliedVersions()).containsExactly("1", "2", "3");
+        assertThat(appliedVersions()).containsExactly("1", "2", "3", "4");
         assertThat(jdbc.queryForObject("SELECT target_palier FROM student_group WHERE name = 'Groupe A'", Integer.class))
                 .isEqualTo(2);
     }
@@ -91,6 +91,7 @@ class FlywayMigrationTest {
         assertThat(jdbc.queryForMap("SELECT last_validated_poem, last_validated_verse FROM student WHERE short_id = 'NOUVEAU'"))
                 .containsEntry("last_validated_poem", null)
                 .containsEntry("last_validated_verse", null);
+        assertThat(jdbc.queryForList("SELECT DISTINCT edition FROM student", String.class)).containsExactly("sample");
         assertThat(jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'", String.class))
                 .doesNotContain("chapter", "poem", "verse");

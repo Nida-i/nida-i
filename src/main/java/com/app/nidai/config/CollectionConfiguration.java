@@ -1,5 +1,8 @@
 package com.app.nidai.config;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -10,6 +13,7 @@ import org.springframework.context.annotation.Configuration;
 import com.app.nidai.referentiel.CollectionReader;
 import com.app.nidai.referentiel.PoemCollection;
 import com.app.nidai.referentiel.SampleCollection;
+import com.app.nidai.service.EditionCatalog;
 
 /**
  * Charge le recueil en mémoire. L'application refuse de démarrer si le choix est absent ou ambigu,
@@ -21,16 +25,27 @@ public class CollectionConfiguration {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CollectionConfiguration.class);
 
+    /** Nom de l'édition quand le recueil fictif est utilisé. */
+    static final String SAMPLE_EDITION = "sample";
+
     @Bean
-    PoemCollection poemCollection(CollectionProperties properties) {
-        // Une propriété vide donne un chemin vide
-        boolean hasFile = properties.file() != null && !properties.file().toString().isEmpty();
-        if (hasFile == properties.sample()) {
-            throw new IllegalStateException(
-                    "Recueil à préciser : soit app.collection.file (fichier JSON), soit app.collection.sample=true (recueil fictif)");
+    EditionCatalog editionCatalog(CollectionProperties properties) {
+        boolean hasFiles = !properties.files().isEmpty();
+        if (hasFiles == properties.sample()) {
+            throw new IllegalStateException("Recueil à préciser : soit app.collection.files.<édition> (fichiers JSON),"
+                    + " soit app.collection.sample=true (recueil fictif)");
         }
-        PoemCollection collection = hasFile ? CollectionReader.read(properties.file()) : SampleCollection.create();
-        LOGGER.info("Recueil chargé : version {}, {} chapitres, {} vers",
+        if (properties.sample()) {
+            return new EditionCatalog(Map.of(SAMPLE_EDITION, load(SAMPLE_EDITION, SampleCollection.create())));
+        }
+        Map<String, PoemCollection> editions = new HashMap<>();
+        properties.files().forEach((edition, file) ->
+                editions.put(edition, load(edition, CollectionReader.read(file))));
+        return new EditionCatalog(editions);
+    }
+
+    private static PoemCollection load(String edition, PoemCollection collection) {
+        LOGGER.info("Recueil chargé : édition {}, version {}, {} chapitres, {} vers", edition,
                 collection.version(), collection.chapters().size(), collection.learningOrder().size());
         return collection;
     }
@@ -40,7 +55,7 @@ public class CollectionConfiguration {
      * et la version précédente de l'application peut toujours redémarrer.
      */
     @Bean
-    FlywayConfigurationCustomizer loadCollectionBeforeMigrations(PoemCollection collection) {
-        return configuration -> LOGGER.debug("Recueil {} prêt, migrations autorisées", collection.version());
+    FlywayConfigurationCustomizer loadCollectionBeforeMigrations(EditionCatalog catalog) {
+        return configuration -> LOGGER.debug("Éditions {} prêtes, migrations autorisées", catalog.names());
     }
 }

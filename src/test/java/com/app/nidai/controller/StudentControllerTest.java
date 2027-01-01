@@ -48,8 +48,8 @@ public class StudentControllerTest {
     void getValidatedVerses_ShouldReturn200AndJsonArray_WhenStudentExists() throws Exception {
         // Arrange : On prépare un faux retour pour notre service
         List<VerseDto> mockVerses = List.of(
-            new VerseDto(60, 1, false),
-            new VerseDto(60, 2, true)
+            new VerseDto(60, 59, 6, false),
+            new VerseDto(60, 59, 7, true)
         );
         when(studentService.getValidatedVerses("MEMO-TEST")).thenReturn(mockVerses);
 
@@ -59,7 +59,8 @@ public class StudentControllerTest {
                 .andExpect(status().isOk()) // Vérifie le HTTP 200
                 .andExpect(jsonPath("$.size()").value(2)) // Vérifie qu'il y a 2 éléments dans le tableau JSON
                 .andExpect(jsonPath("$[0].chapterNumber").value(60))
-                .andExpect(jsonPath("$[0].verseNumber").value(1));
+                .andExpect(jsonPath("$[0].poemNumber").value(59))
+                .andExpect(jsonPath("$[0].verseNumber").value(6));
     }
 
     @Test
@@ -79,14 +80,14 @@ public class StudentControllerTest {
     @Test 
     void validateNextVerse_ShouldReturn200_WhenValid() throws Exception {
         // Arrange
-        VerseDto mockVerse = new VerseDto(59, 6, false);
+        VerseDto mockVerse = new VerseDto(59, 59, 1, false);
         when(studentService.validateNextVerse("MEMO-TEST")).thenReturn(mockVerse);
 
         // Act & Assert
         mockMvc.perform(post("/api/students/MEMO-TEST/validate-next"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.chapterNumber").value(59))
-                .andExpect(jsonPath("$.verseNumber").value(6));
+                .andExpect(jsonPath("$.verseNumber").value(1));
     }
 
     @Test 

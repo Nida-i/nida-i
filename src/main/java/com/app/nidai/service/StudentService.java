@@ -1,7 +1,7 @@
 package com.app.nidai.service;
 
-import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,26 +12,27 @@ import com.app.nidai.dto.VerseDto;
 import com.app.nidai.entity.Attendance;
 import com.app.nidai.entity.CourseSession;
 import com.app.nidai.entity.Student;
-import com.app.nidai.entity.Verse;
 import com.app.nidai.exception.BusinessRuleException;
 import com.app.nidai.exception.ConflictException;
 import com.app.nidai.exception.NotFoundException;
+import com.app.nidai.referentiel.PoemCollection;
+import com.app.nidai.referentiel.Verse;
+import com.app.nidai.referentiel.VerseReference;
 import com.app.nidai.repository.AttendanceRepository;
 import com.app.nidai.repository.CourseSessionRepository;
 import com.app.nidai.repository.StudentRepository;
-import com.app.nidai.repository.VerseRepository;
 
 @Service 
 public class StudentService {
 
     private final StudentRepository studentRepository;
-    private final VerseRepository verseRepository;
+    private final PoemCollection collection;
     private final AttendanceRepository attendanceRepository;
     private final CourseSessionRepository courseSessionRepository;
 
-    public StudentService(StudentRepository studentRepository, VerseRepository verseRepository, AttendanceRepository attendanceRepository, CourseSessionRepository courseSessionRepository) {
+    public StudentService(StudentRepository studentRepository, PoemCollection collection, AttendanceRepository attendanceRepository, CourseSessionRepository courseSessionRepository) {
         this.studentRepository = studentRepository;
-        this.verseRepository = verseRepository;
+        this.collection = collection;
         this.attendanceRepository = attendanceRepository;
         this.courseSessionRepository = courseSessionRepository;
     }
@@ -41,24 +42,16 @@ public class StudentService {
         // 1. Utilisation de l'Optional : Si l'étudiant n'existe pas, on lève une exception proprement.
         Student student = findStudent(shortId);
         
-        // 2. Gestion du cas où l'étudiant vient de commencer et n'a pas encore de curseur
-        if (student.getLastValidatedVerse() == null) {
-            return Collections.emptyList();
-        }
+        // 2. Sans curseur, l'étudiant vient de commencer : aucun acquis
+        int validatedCount = student.getLastValidated()
+                .map(reference -> locate(reference).learningIndex())
+                .orElse(0);
 
-        // 3. Récupération de l'index magique
-        Integer targetIndex = student.getLastValidatedVerse().getLearningIndex();
-
-        // 4. Utilisation du Stream pour mapper les entités vers nos DTO immuables
-        return verseRepository.findByLearningIndexLessThanEqualOrderByLearningIndexAsc(targetIndex)
-                .stream()
-                .map(verse -> new VerseDto(
-                        verse.getChapter().getNumber(),
-                        verse.getVerseNumber(),
-                        verse.getIsEndOfChapter()
-                ))
+        // 3. Les acquis sont tous les vers du parcours jusqu'au curseur
+        return collection.learningOrder().stream()
+                .limit(validatedCount)
+                .map(VerseDto::from)
                 .toList();
-    
     }
 
     public List<AttendanceDto> getStudentAttendances(String shortId) {
@@ -81,33 +74,25 @@ public class StudentService {
         // 1. Récupération de l'étudiant
         Student student = findStudent(shortId);
 
-        // 2. Calcul du prochain index
-        int nextIndex = 1; // Par défaut, s'il n'a rien validé, il commence au vers 1
-        if(student.getLastValidatedVerse() != null) {
-            nextIndex = student.getLastValidatedVerse().getLearningIndex() + 1;
-        }
-
-        // 3. Récupération du prochain vers
-        Verse nextVerse = verseRepository.findByLearningIndex(nextIndex)
+        // 2. Prochain vers du parcours ; le premier si l'étudiant n'a rien validé
+        Verse nextVerse = student.getLastValidated()
+            .map(reference -> collection.next(locate(reference).reference()))
+            .orElseGet(() -> Optional.of(collection.first()))
             .orElseThrow(() -> new BusinessRuleException("COLLECTION_COMPLETED", "Le recueil est terminé : aucun vers à valider."));
 
-        // 4. Mise à jour du curseur
-        student.setLastValidatedVerse(nextVerse);
+        // 3. Mise à jour du curseur
+        student.setLastValidated(nextVerse.reference());
 
-        // 5. Logique Métier : S'il s'agit du dernier vers du chapitre, on incrémente son palier
-        if(nextVerse.getIsEndOfChapter()) {
+        // 4. Logique Métier : S'il s'agit du dernier vers du chapitre, on incrémente son palier
+        if(nextVerse.lastOfChapter()) {
             student.setCurrentPalier(student.getCurrentPalier() + 1);
         }
 
-        // 6. Sauvegarde en base de données
+        // 5. Sauvegarde en base de données
         studentRepository.save(student);
 
-        // 7. On retourne le DTO du vers nouvellement validé
-        return new VerseDto(
-            nextVerse.getChapter().getNumber(),
-            nextVerse.getVerseNumber(),
-            nextVerse.getIsEndOfChapter()
-        );
+        // 6. On retourne le DTO du vers nouvellement validé
+        return VerseDto.from(nextVerse);
     }
 
     @Transactional
@@ -140,6 +125,12 @@ public class StudentService {
             session.getSessionDate(),
             session.getTitle(),
             attendance.getStatus());
+    }
+
+    /** Une référence absente du recueil signale un fichier qui ne correspond pas à la base. */
+    private Verse locate(VerseReference reference) {
+        return collection.find(reference)
+            .orElseThrow(() -> new IllegalStateException("Vers absent du recueil chargé : " + reference));
     }
 
     private Student findStudent(String shortId) {

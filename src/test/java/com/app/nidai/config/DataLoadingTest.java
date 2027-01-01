@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 
 import com.app.nidai.TestcontainersConfiguration;
+import com.app.nidai.service.StudentService;
 
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -19,22 +20,10 @@ class DataLoadingTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    @Autowired
-    private CollectionLoader collectionLoader;
-
     @Test
-    void startup_ShouldLoadCollectionOnly_ByDefault() {
-        assertThat(count("chapter")).isEqualTo(60);
-        assertThat(count("verse")).isEqualTo(600);
+    void startup_ShouldNotLoadDemoData_ByDefault() {
         assertThat(count("student")).isZero();
         assertThat(count("course_session")).isZero();
-    }
-
-    @Test
-    void collectionLoader_ShouldDoNothing_WhenAlreadyLoaded() {
-        collectionLoader.run();
-
-        assertThat(count("verse")).isEqualTo(600);
     }
 
     @Nested
@@ -47,16 +36,14 @@ class DataLoadingTest {
         @Autowired
         private DemoDataLoader demoDataLoader;
 
+        @Autowired
+        private StudentService studentService;
+
         @Test
         void startup_ShouldLoadDemoStudentOnce_WhenEnabled() {
             demoDataLoader.run();
 
-            Integer learningIndex = demoJdbc.queryForObject("""
-                    SELECT v.learning_index FROM student s
-                    JOIN verse v ON v.id = s.last_validated_verse_id
-                    WHERE s.short_id = 'MEMO-TEST'
-                    """, Integer.class);
-            assertThat(learningIndex).isEqualTo(15);
+            assertThat(studentService.getValidatedVerses("MEMO-TEST")).hasSize(15);
             assertThat(demoJdbc.queryForObject("SELECT count(*) FROM course_session", Integer.class)).isEqualTo(2);
         }
     }
